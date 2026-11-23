@@ -1,0 +1,330 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>副業AIチェッカー</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      background: #f1f5f9;
+      padding: 30px;
+      text-align: center;
+    }
+
+    .container {
+      max-width: 600px;
+      margin: auto;
+      background: white;
+      padding: 30px;
+      border-radius: 16px;
+    }
+
+    textarea {
+      width: 100%;
+      height: 150px;
+      padding: 10px;
+      box-sizing: border-box;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+    }
+
+    button {
+      margin-top: 15px;
+      padding: 14px 25px;
+      background: #2563eb;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    #result {
+      margin-top: 20px;
+      font-weight: bold;
+      white-space: pre-wrap;
+    }
+  /* 全体のデザイン */
+body {
+    background: #f3f6fc;
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    color: #263248;
+}
+
+/* 入力欄 */
+textarea {
+    width: 100%;
+    min-height: 150px;
+    padding: 18px;
+    border: 1px solid #d5deeb;
+    border-radius: 14px;
+    background: #ffffff;
+    font-size: 15px;
+    line-height: 1.8;
+    box-sizing: border-box;
+    transition: 0.2s;
+}
+
+textarea:focus {
+    outline: none;
+    border-color: #3978ee;
+    box-shadow: 0 0 0 3px rgba(57, 120, 238, 0.12);
+}
+
+/* チェックボタン */
+button {
+    background: linear-gradient(135deg, #3978ee, #2455cc);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 15px 30px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 5px 12px rgba(40, 90, 200, 0.2);
+    transition: 0.2s;
+}
+
+button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(40, 90, 200, 0.25);
+}
+
+/* 判定結果 */
+#result {
+    margin-top: 25px;
+    border-radius: 16px;
+    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.06);
+    font-size: 15px;
+    line-height: 1.9;
+    text-align: left;
+}
+
+/* スマホ対応 */
+@media (max-width: 600px) {
+    body {
+        padding: 10px;
+    }
+
+    textarea {
+        font-size: 14px;
+    }
+
+    button {
+        width: 100%;
+    }
+}
+button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(40, 90, 200, 0.25);
+}
+
+/* 判定結果 */
+#result {
+    margin-top: 25px;
+    border-radius: 16px;
+    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.06);
+    font-size: 15px;
+    line-height: 1.9;
+    text-align: left;
+}
+
+/* スマホ対応 */
+@media (max-width: 600px) {
+    body {
+        padding: 10px;
+    }
+
+    textarea {
+        font-size: 14px;
+    }
+
+    button {
+        width: 100%;
+    }
+/* 判定結果を見やすくする */
+#result {
+    max-width: 700px;
+    margin: 30px auto;
+    padding: 24px;
+    box-sizing: border-box;
+    font-size: 15px;
+    font-weight: normal;
+    line-height: 1.9;
+    overflow-wrap: anywhere;
+}
+
+/* 見出しを強調 */
+#result strong {
+    font-size: 18px;
+}
+}
+</style>
+</head>
+<body>
+  <div class="container">
+    <h1>副業AIチェッカー</h1>
+    <p>気になる副業案件を入力してください。</p>
+    <p style="font-size: 12px; color: #666; line-height: 1.6;">
+※AIによる参考判定です。安全性を保証するものではありません。契約前に会社情報や契約条件をご自身で確認してください。</p>
+    <textarea id="job" placeholder="副業案件の内容を入力..."></textarea>
+
+    <br>
+    <button onclick="checkJob()">案件をチェックする</button>
+
+    <div id="result"></div>
+  </div>
+
+  <script>
+    async function checkJob() {
+    const job = document.getElementById("job").value;
+    const result = document.getElementById("result");
+
+    if (job.trim() === "") {
+        result.textContent = "案件内容を入力してください。";
+        return;
+    }
+
+    result.textContent = "チェック中...";
+
+    try {
+    const response = await fetch("/check", {
+    method: "POST",
+    headers: {
+        "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ text: job })
+});
+
+const data = await response.json();
+
+if (!response.ok) {
+    result.textContent = data.warnings
+        ? data.warnings.join("\n")
+        : "サーバーとの通信に失敗しました。";
+
+    result.style.backgroundColor = "#fff3cd";
+    result.style.borderLeft = "6px solid #d69e00";
+    return;
+}    
+
+
+   const warningText = data.warnings.join("\n");
+const needsConfirmation =
+/仕事内容[\s\S]*(契約後|登録後)[\s\S]*説明/.test(job + "\n" + warningText);  
+if (/危険度\s*[：:]\s*高/.test(warningText)) {
+
+    result.textContent =
+        "🔴 危険度：高\n\n" +
+     data.warnings
+    .filter(item => !/危険度\s*[：:]\s*高/.test(item))
+    .map((item, index) => (index + 1) + ". " + item)
+    .join("\n\n");  
+
+    result.style.backgroundColor = "#fee2e2";
+    result.style.borderLeft = "6px solid #dc2626";
+
+} else if (/危険度\s*[：:]\s*中/.test(warningText)) {
+   result.textContent =
+    "⚠️ 危険度：中\n\n" +
+    "確認が必要なポイント\n\n" +
+    data.warnings
+        .filter(item => !/危険度\s*[：:]\s*中/.test(item))
+        .map((item, index) => (index + 1) + ". " + item)
+        .join("\n\n");
+
+    result.style.backgroundColor = "#fff3cd";
+    result.style.borderLeft = "6px solid #d69e00";
+    result.style.padding = "20px";
+    result.style.borderRadius = "12px";
+    result.style.lineHeight = "1.9";
+    result.style.whiteSpace = "pre-wrap";
+
+
+} else {
+
+    result.textContent =
+     "🟢 危険度：低\n\n" +
+"大きな危険サインは見つかりませんでした。\n\n" +
+"仕事内容・報酬・契約条件を確認したうえで進めましょう。\n\n" +
+"※安全性を保証するものではありません。";   
+
+    result.style.backgroundColor = "#dcfce7";
+    result.style.borderLeft = "6px solid #16a34a";
+}
+
+result.style.padding = "20px";
+result.style.borderRadius = "12px";
+result.style.lineHeight = "1.9";
+result.style.whiteSpace = "pre-wrap";    
+ 
+await updateUsageStatus();
+
+    } catch (error) {
+        result.textContent =
+            "サーバーに接続できません。サーバーが起動しているか確認してください。";
+    }
+}
+  </script>
+
+  <section style="max-width: 700px; margin: 40px auto; padding: 20px;">
+    <h2 style="text-align: center;">料金プラン</h2>
+
+    <div style="display: flex; gap: 15px; flex-wrap: wrap; justify-content: center;">
+
+        <div style="flex: 1; min-width: 220px; padding: 20px; border: 1px solid #ddd; border-radius: 12px;">
+            <h3>無料プラン</h3>
+            <h2>¥0</h2>
+            <p>・月3回までAIチェック</p>
+            <p>・基本的な危険度判定</p>
+            <p style="color: green;">現在のプラン</p>
+
+            <div id="usageStatus" style="margin-top: 15px; padding: 12px; background: #f3f4f6; border-radius: 8px; font-size: 14px; white-space: pre-line;">
+                今月の利用状況を確認中...
+            </div>
+        </div>
+
+        <div style="flex: 1; min-width: 220px; padding: 20px; border: 2px solid #d69e00; border-radius: 12px;">
+            <h3>有料プラン</h3>
+            <h2>¥500<span style="font-size: 14px;"> / 月</span></h2>
+            <p>・月30回までAIチェック</p>
+            <p>・副業案件をじっくり確認</p>
+
+            <button type="button"
+                onclick="alert('有料プランは現在準備中です。公開までお待ちください！')"
+                style="width: 100%; padding: 12px; border: none; border-radius: 8px; background: #d69e00; color: white; font-weight: bold; cursor: pointer;">
+                有料プランを選択する
+
+</button>
+        </div>
+    </div>
+</section>
+<script>
+async function updateUsageStatus() {
+    const status = document.getElementById("usageStatus");
+
+    if (!status) return;
+
+    try {
+        const response = await fetch("/usage");
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error("利用回数の取得に失敗しました");
+        }
+
+        status.textContent =
+            "今月の利用：" + data.count + "回 / " + data.limit + "回\n" +
+            "残り：" + data.remaining + "回";
+
+    } catch (error) {
+        status.textContent = "利用回数を取得できませんでした";
+    }
+}
+
+updateUsageStatus();
+</script>
+
+</body>
+</html>

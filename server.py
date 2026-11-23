@@ -1,0 +1,193 @@
+from flask import Flask, request, jsonify, session, send_from_directory
+import sqlite3
+import uuid
+import os
+from flask_cors import CORS
+from dotenv import load_dotenv
+from openai import OpenAI
+from datetime import datetime
+
+load_dotenv()
+client = OpenAI()
+
+app = Flask(__name__)
+
+app.secret_key = os.getenv("FLASK_SECRET_KEY")
+
+if not app.secret_key:
+    raise RuntimeError("FLASK_SECRET_KEYが設定されていません")
+
+CORS(app, supports_credentials=True)
+def init_db():
+    conn = sqlite3.connect("usage.db")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS usage (
+            user_id TEXT NOT NULL,
+            month TEXT NOT NULL,
+            count INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (user_id, month)
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+
+init_db()
+def get_user_id():
+    if "user_id" not in session:
+        session["user_id"] = str(uuid.uuid4())
+
+    return session["user_id"]
+
+
+def get_usage_count(user_id):
+    month = datetime.now().strftime("%Y-%m")
+
+    conn = sqlite3.connect("usage.db")
+    cursor = conn.execute(
+        "SELECT count FROM usage WHERE user_id = ? AND month = ?",
+        (user_id, month)
+    )
+
+    row = cursor.fetchone()
+    conn.close()
+
+    return row[0] if row else 0
+
+
+def increment_usage_count(user_id):
+    month = datetime.now().strftime("%Y-%m")
+
+    conn = sqlite3.connect("usage.db")
+    conn.execute("""
+        INSERT INTO usage (user_id, month, count)
+        VALUES (?, ?, 1)
+        ON CONFLICT(user_id, month)
+        DO UPDATE SET count = count + 1
+    """, (user_id, month))
+
+    conn.commit()
+    conn.close()
+   
+    month = datetime.now().strftime("%Y-%m")
+
+    conn = sqlite3.connect("usage.db")
+    cursor = conn.execute(
+        "SELECT count FROM usage WHERE user_id = ? AND month = ?",
+        (user_id, month)
+    )
+
+    row = cursor.fetchone()
+    conn.close()
+
+    return row[0] if row else 0
+    if "user_id" not in session:
+        session["user_id"] = str(uuid.uuid4())
+
+    return session["user_id"]
+
+@app.route("/")
+def home():
+    return send_from_directory(".", "index.html")
+
+@app.route("/usage")
+def usage():
+    user_id = get_user_id()
+    count = get_usage_count(user_id)
+
+    return jsonify({
+        "count": count,
+        "limit": 3,
+        "remaining": max(0, 3 - count)
+    })
+
+@app.route("/check", methods=["POST"])
+def check():
+    data = request.get_json()
+    text = data.get("text", "")
+
+    if not isinstance(text, str) or not text.strip():
+        return jsonify({"warnings": ["文章を入力してください。"]}), 400
+
+    if len(text) > 10000:
+        return jsonify({"warnings": ["文章は10,000文字以内で入力してください。"]}), 400
+
+    user_id = get_user_id()
+    usage_count = get_usage_count(user_id)
+
+    if usage_count >= 3:
+        return jsonify({
+            "warnings": ["今月の無料利用回数（3回）を使い切りました。"]
+        }), 429
+
+    try:
+        response = client.responses.create(
+            model="gpt-6-luna",
+            instructions="""
+あなたは副業案件のリスク確認アシスタントです。
+入力された文章を読み、初心者にも分かる日本語で分析してください。
+
+高額な初期費用、必ず儲かるという断言、
+過度な収益アピール、仕事内容の不明確さ、
+契約を急がせる表現などを確認してください。
+
+最初の行に必ず危険度を表示してください。
+危険度は「高」「中」「低」の3段階です。
+
+判断基準：
+高：詐欺や金銭的トラブルにつながる可能性が高い表現がある
+中：確認が必要な不明点や注意点がある
+次の場合は、危険度を原則「中」にしてください。
+・仕事内容の詳細が登録後まで分からない
+・報酬の条件や支払い方法が不明確
+・専用サイトへの登録を求められるが、運営会社が不明
+・契約内容や個人情報の取り扱いが確認できない
+
+不明点が複数ある場合は、危険度を「低」にしないでください。
+ただし、仕事内容・報酬額・支払時期・納期・初期費用の有無が明確で、詐欺的な表現や高額費用、契約を急かす表現がない場合、支払方法や個人情報の詳細が未記載という理由だけで危険度を「中」にしないでください。その場合は原則「低」とし、未記載事項は確認ポイントとして説明してください。
+ただし、危険度は文章に書かれた情報をもとに慎重に判断してください。
+低：大きな危険サインは見つからない
+
+2行目以降に、確認できた注意点を最大5個、
+箇条書きで説明してください。
+
+注意点がない場合も、その旨を説明してください。
+最後に必ず「この結果は安全を保証するものではありません」と伝えてください。
+断定や決めつけは避けてください。
+さらに、分析結果を初心者にも分かりやすくするため、
+次の内容を必ず含めてください。
+
+・危険な理由を具体的に説明する
+・契約前に確認すべきことを説明する
+・初心者が取るべき具体的な行動を提案する
+・安全そうな案件でも確認すべき点を伝える
+
+最後に必ず総合アドバイスを1〜2文で追加してください。
+根拠のない断定はしないでください。""",
+            input=text,
+         max_output_tokens=600   
+        )
+
+        result_text = response.output_text
+        warnings = [
+            line.strip().lstrip("・- ")
+            for line in result_text.splitlines()
+            if line.strip()
+        ]
+
+        increment_usage_count(user_id)
+
+        return jsonify({
+    "warnings": warnings,
+    "analysis": result_text,
+    "message": "AIによる確認が完了しました。"
+})
+
+    except Exception as e:
+        print("AIエラー:", str(e))
+        return jsonify({
+            "warnings": ["AIとの接続に失敗しました。APIキーや利用設定を確認してください。"]
+        }), 500
+
+if __name__ == "__main__":
+    app.run(debug=False, port=5000)

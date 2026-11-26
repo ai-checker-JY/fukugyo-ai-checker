@@ -18,21 +18,31 @@ if not app.secret_key:
     raise RuntimeError("FLASK_SECRET_KEYが設定されていません")
 
 CORS(app, supports_credentials=True)
+def get_db_connection():
+    database_url = os.getenv("DATABASE_URL")
+
+    if database_url:
+        import psycopg
+        return psycopg.connect(database_url)
+
+    return sqlite3.connect("usage.db")
+
+
 def init_db():
-    conn = sqlite3.connect("usage.db")
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS usage (
-            user_id TEXT NOT NULL,
-            month TEXT NOT NULL,
-            count INTEGER NOT NULL DEFAULT 0,
-            PRIMARY KEY (user_id, month)
-        )
-    """)
-    conn.commit()
-    conn.close()
+    with get_db_connection() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS usage (
+                user_id TEXT NOT NULL,
+                month TEXT NOT NULL,
+                count INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (user_id, month)
+            )
+        """)
 
 
 init_db()
+
+
 def get_user_id():
     if "user_id" not in session:
         session["user_id"] = str(uuid.uuid4())
@@ -42,49 +52,45 @@ def get_user_id():
 
 def get_usage_count(user_id):
     month = datetime.now().strftime("%Y-%m")
+    database_url = os.getenv("DATABASE_URL")
 
-    conn = sqlite3.connect("usage.db")
-    cursor = conn.execute(
-        "SELECT count FROM usage WHERE user_id = ? AND month = ?",
-        (user_id, month)
-    )
+    with get_db_connection() as conn:
+        if database_url:
+            cursor = conn.execute(
+                "SELECT count FROM usage WHERE user_id = %s AND month = %s",
+                (user_id, month)
+            )
+        else:
+            cursor = conn.execute(
+                "SELECT count FROM usage WHERE user_id = ? AND month = ?",
+                (user_id, month)
+            )
 
-    row = cursor.fetchone()
-    conn.close()
+        row = cursor.fetchone()
 
     return row[0] if row else 0
 
 
 def increment_usage_count(user_id):
     month = datetime.now().strftime("%Y-%m")
+    database_url = os.getenv("DATABASE_URL")
 
-    conn = sqlite3.connect("usage.db")
-    conn.execute("""
-        INSERT INTO usage (user_id, month, count)
-        VALUES (?, ?, 1)
-        ON CONFLICT(user_id, month)
-        DO UPDATE SET count = count + 1
-    """, (user_id, month))
+    with get_db_connection() as conn:
+        if database_url:
+            conn.execute("""
+                INSERT INTO usage (user_id, month, count)
+                VALUES (%s, %s, 1)
+                ON CONFLICT(user_id, month)
+                DO UPDATE SET count = usage.count + 1
+            """, (user_id, month))
+        else:
+            conn.execute("""
+                INSERT INTO usage (user_id, month, count)
+                VALUES (?, ?, 1)
+                ON CONFLICT(user_id, month)
+                DO UPDATE SET count = count + 1
+            """, (user_id, month))
 
-    conn.commit()
-    conn.close()
-   
-    month = datetime.now().strftime("%Y-%m")
-
-    conn = sqlite3.connect("usage.db")
-    cursor = conn.execute(
-        "SELECT count FROM usage WHERE user_id = ? AND month = ?",
-        (user_id, month)
-    )
-
-    row = cursor.fetchone()
-    conn.close()
-
-    return row[0] if row else 0
-    if "user_id" not in session:
-        session["user_id"] = str(uuid.uuid4())
-
-    return session["user_id"]
 
 @app.route("/")
 def home():

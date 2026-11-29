@@ -204,7 +204,8 @@ button:hover {
 
         try {
         const tokenResponse = await fetch("/csrf-token");
-alert("通信状態：" + tokenResponse.status);
+        alert("CSRF取得後まで進みました");
+        alert("通信状態：" + tokenResponse.status);
         alert("CSRFトークン取得成功！");
         const tokenData = await tokenResponse.json();
 
@@ -419,6 +420,7 @@ async function startCheckout(plan) {
   alert("決済ボタンが反応しました！");
     try {
         const tokenResponse = await fetch("/csrf-token");
+        alert("CSRF取得後まで進みました");
         const tokenData = await tokenResponse.json();
 
         const response = await fetch("/create-checkout-session", {

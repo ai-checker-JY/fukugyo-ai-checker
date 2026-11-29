@@ -204,6 +204,7 @@ button:hover {
 
         try {
         const tokenResponse = await fetch("/csrf-token");
+alert("通信状態：" + tokenResponse.status);
         alert("CSRFトークン取得成功！");
         const tokenData = await tokenResponse.json();
 

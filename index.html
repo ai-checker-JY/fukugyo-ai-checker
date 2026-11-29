@@ -414,6 +414,7 @@ async function logoutUser() {
     }
 }
 async function startCheckout(plan) {
+  alert("決済ボタンが反応しました！");
     try {
         const tokenResponse = await fetch("/csrf-token");
         const tokenData = await tokenResponse.json();

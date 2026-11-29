@@ -422,6 +422,7 @@ async function startCheckout(plan) {
         const tokenResponse = await fetch("/csrf-token");
         alert("CSRF取得後まで進みました");
         const tokenData = await tokenResponse.json();
+        alert("決済リクエストの応答：" + response.status);
 
         const response = await fetch("/create-checkout-session", {
             method: "POST",

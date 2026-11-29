@@ -4,3 +4,6 @@ openai
 python-dotenv
 gunicorn
 psycopg[binary]
+stripe
+Flask-Bcrypt
+Flask-WTF

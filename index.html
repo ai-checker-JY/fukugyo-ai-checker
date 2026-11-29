@@ -173,6 +173,20 @@ button:hover {
     <br>
     <button onclick="checkJob()">案件をチェックする</button>
 
+<div id="accountArea">
+    <h2>アカウント登録・ログイン</h2>
+
+    <input id="email" type="email" placeholder="メールアドレス">
+
+    <input id="password" type="password" placeholder="パスワード（12文字以上）">
+
+    <button onclick="registerUser()">新規登録</button>
+    <button onclick="loginUser()">ログイン</button>
+    <button onclick="logoutUser()">ログアウト</button>
+
+    <p id="accountMessage"></p>
+</div>
+
     <div id="result"></div>
   </div>
 
@@ -188,16 +202,24 @@ button:hover {
 
     result.textContent = "チェック中...";
 
-    try {
-    const response = await fetch("/check", {
-    method: "POST",
-    headers: {
-        "Content-Type": "application/json"
-    },
-    body: JSON.stringify({ text: job })
-});
+        try {
+        const tokenResponse = await fetch("/csrf-token");
+        const tokenData = await tokenResponse.json();
 
-const data = await response.json();
+        if (!tokenResponse.ok || !tokenData.csrf_token) {
+            throw new Error("セキュリティトークンを取得できませんでした");
+        }
+
+        const response = await fetch("/check", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": tokenData.csrf_token
+            },
+            body: JSON.stringify({ text: job })
+        });
+
+        const data = await response.json();
 
 if (!response.ok) {
     result.textContent = data.warnings
@@ -291,7 +313,7 @@ await updateUsageStatus();
             <p>・月30回までAIチェック</p>
             <p>・副業案件をじっくり確認</p>
             <button type="button"
-                onclick="alert('ベーシックプランは現在準備中です。')"
+                onclick="startCheckout('basic')"
                 style="width: 100%; padding: 12px; border: none; border-radius: 8px; background: #d69e00; color: white; font-weight: bold; cursor: pointer;">
                 ベーシックを選択する
             </button>
@@ -303,7 +325,7 @@ await updateUsageStatus();
             <p>・月100回までAIチェック</p>
             <p>・たくさんの副業案件を確認</p>
             <button type="button"
-                onclick="alert('プレミアムプランは現在準備中です。')"
+                onclick="startCheckout('premium')"
                 style="width: 100%; padding: 12px; border: none; border-radius: 8px; background: #333; color: white; font-weight: bold; cursor: pointer;">
                 プレミアムを選択する
             </button>
@@ -330,6 +352,92 @@ async function updateUsageStatus() {
 
     } catch (error) {
         status.textContent = "利用回数を取得できませんでした";
+    }
+}
+
+async function accountRequest(endpoint) {
+    const email = document.getElementById("email").value;
+    const password = document.getElementById("password").value;
+    const message = document.getElementById("accountMessage");
+
+    try {
+        const tokenResponse = await fetch("/csrf-token");
+        const tokenData = await tokenResponse.json();
+
+        const response = await fetch(endpoint, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": tokenData.csrf_token
+            },
+            body: JSON.stringify({
+                email: email,
+                password: password
+            })
+        });
+
+        const data = await response.json();
+        message.textContent = data.message;
+
+    } catch (error) {
+        message.textContent = "通信エラーが発生しました。";
+    }
+}
+
+function registerUser() {
+    accountRequest("/register");
+}
+
+function loginUser() {
+    accountRequest("/login");
+}
+
+async function logoutUser() {
+    const message = document.getElementById("accountMessage");
+
+    try {
+        const tokenResponse = await fetch("/csrf-token");
+        const tokenData = await tokenResponse.json();
+
+        const response = await fetch("/logout", {
+            method: "POST",
+            headers: {
+                "X-CSRFToken": tokenData.csrf_token
+            }
+        });
+
+        const data = await response.json();
+        message.textContent = data.message;
+
+    } catch (error) {
+        message.textContent = "通信エラーが発生しました。";
+    }
+}
+async function startCheckout(plan) {
+    try {
+        const tokenResponse = await fetch("/csrf-token");
+        const tokenData = await tokenResponse.json();
+
+        const response = await fetch("/create-checkout-session", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": tokenData.csrf_token
+            },
+            body: JSON.stringify({ plan: plan })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            alert(data.error || "決済画面を開けませんでした。");
+            return;
+        }
+
+        window.location.href = data.url;
+
+    } catch (error) {
+        alert("通信エラーが発生しました。");
     }
 }
 

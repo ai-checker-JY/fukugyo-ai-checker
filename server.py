@@ -404,65 +404,6 @@ def create_checkout_session():
     )
 
     return jsonify({"url": checkout_session.url})
-@app.route("/create-checkout-session", methods=["POST"])
-def create_checkout_session():
-    if "user_id" not in session:
-        return jsonify({"error": "ログインしてください。"}), 401
-
-    data = request.get_json() or {}
-    plan = data.get("plan")
-
-    prices = {
-        "basic": STRIPE_BASIC_PRICE_ID,
-        "premium": STRIPE_PREMIUM_PRICE_ID
-    }
-
-    price_id = prices.get(plan)
-
-    if not stripe.api_key or not price_id:
-        return jsonify({"error": "Stripeの設定を確認してください。"}), 500
-
-    user_id = session["user_id"]
-    database_url = os.getenv("DATABASE_URL")
-
-    with get_db_connection() as conn:
-        if database_url:
-            user = conn.execute(
-                "SELECT email FROM users WHERE id = %s",
-                (user_id,)
-            ).fetchone()
-        else:
-            user = conn.execute(
-                "SELECT email FROM users WHERE id = ?",
-                (user_id,)
-            ).fetchone()
-
-    if not user:
-        return jsonify({"error": "ユーザーが見つかりません。"}), 404
-
-    checkout_session = stripe.checkout.Session.create(
-        mode="subscription",
-        payment_method_types=["card"],
-        customer_email=user[0],
-        line_items=[{
-            "price": price_id,
-            "quantity": 1
-        }],
-        metadata={
-            "user_id": user_id,
-            "plan": plan
-        },
-        subscription_data={
-            "metadata": {
-                "user_id": user_id,
-                "plan": plan
-            }
-        },
-        success_url=request.host_url + "?checkout=success",
-        cancel_url=request.host_url + "?checkout=cancel"
-    )
-
-    return jsonify({"url": checkout_session.url})
 @app.route("/stripe-webhook", methods=["POST"])
 @csrf.exempt
 def stripe_webhook():

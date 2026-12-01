@@ -12,6 +12,10 @@ from datetime import datetime
 import stripe
 
 load_dotenv()
+stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
+STRIPE_BASIC_PRICE_ID = os.getenv("STRIPE_BASIC_PRICE_ID")
+STRIPE_PREMIUM_PRICE_ID = os.getenv("STRIPE_PREMIUM_PRICE_ID")
+STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET")
 client = OpenAI()
 
 app = Flask(__name__)
@@ -68,7 +72,22 @@ def get_user_id():
         session["user_id"] = str(uuid.uuid4())
 
     return session["user_id"]
+def get_user_plan(user_id):
+    database_url = os.getenv("DATABASE_URL")
 
+    with get_db_connection() as conn:
+        if database_url:
+            user = conn.execute(
+                "SELECT plan FROM users WHERE id = %s",
+                (user_id,)
+            ).fetchone()
+        else:
+            user = conn.execute(
+                "SELECT plan FROM users WHERE id = ?",
+                (user_id,)
+            ).fetchone()
+
+    return user[0] if user else "free"
 
 def get_usage_count(user_id):
     month = datetime.now().strftime("%Y-%m")
@@ -127,11 +146,21 @@ def csrf_token():
 def usage():
     user_id = get_user_id()
     count = get_usage_count(user_id)
+    plan = get_user_plan(user_id)
+
+    limits = {
+        "free": 3,
+        "basic": 30,
+        "premium": 100
+    }
+
+    limit = limits.get(plan, 3)
 
     return jsonify({
         "count": count,
-        "limit": 3,
-        "remaining": max(0, 3 - count)
+        "limit": limit,
+        "remaining": max(0, limit - count),
+        "plan": plan
     })
 
 @app.route("/check", methods=["POST"])
@@ -148,9 +177,21 @@ def check():
     user_id = get_user_id()
     usage_count = get_usage_count(user_id)
 
-    if usage_count >= 3:
+    plan = get_user_plan(user_id)
+
+    limits = {
+        "free": 3,
+        "basic": 30,
+        "premium": 100
+    }
+
+    limit = limits.get(plan, 3)
+
+    if usage_count >= limit:
         return jsonify({
-            "warnings": ["今月の無料利用回数（3回）を使い切りました。"]
+            "warnings": [
+                f"今月の利用回数（{limit}回）を使い切りました。"
+            ]
         }), 429
 
     try:
@@ -300,12 +341,187 @@ def login():
     except Exception as e:
         print("ログインエラー:", str(e))
         return jsonify({"message": "ログインに失敗しました。"}), 500
+@app.route("/create-checkout-session", methods=["POST"])
+def create_checkout_session():
+    if "user_id" not in session:
+        return jsonify({"error": "ログインしてください。"}), 401
 
+    data = request.get_json() or {}
+    plan = data.get("plan")
+
+    prices = {
+        "basic": STRIPE_BASIC_PRICE_ID,
+        "premium": STRIPE_PREMIUM_PRICE_ID
+    }
+
+    price_id = prices.get(plan)
+
+    if not price_id:
+        return jsonify({"error": "プランが正しくありません。"}), 400
+
+    if not stripe.api_key or not price_id:
+        return jsonify({"error": "Stripeの設定を確認してください。"}), 500
+
+    user_id = session["user_id"]
+
+    database_url = os.getenv("DATABASE_URL")
+
+    with get_db_connection() as conn:
+        if database_url:
+            user = conn.execute(
+                "SELECT email FROM users WHERE id = %s",
+                (user_id,)
+            ).fetchone()
+        else:
+            user = conn.execute(
+                "SELECT email FROM users WHERE id = ?",
+                (user_id,)
+            ).fetchone()
+
+    if not user:
+        return jsonify({"error": "ユーザーが見つかりません。"}), 404
+
+    checkout_session = stripe.checkout.Session.create(
+        mode="subscription",
+        payment_method_types=["card"],
+        customer_email=user[0],
+        line_items=[{
+            "price": price_id,
+            "quantity": 1
+        }],
+        metadata={
+            "user_id": user_id,
+            "plan": plan
+        },
+        subscription_data={
+            "metadata": {
+                "user_id": user_id,
+                "plan": plan
+            }
+        },
+        success_url=request.host_url + "?checkout=success",
+        cancel_url=request.host_url + "?checkout=cancel"
+    )
+
+    return jsonify({"url": checkout_session.url})
+@app.route("/create-checkout-session", methods=["POST"])
+def create_checkout_session():
+    if "user_id" not in session:
+        return jsonify({"error": "ログインしてください。"}), 401
+
+    data = request.get_json() or {}
+    plan = data.get("plan")
+
+    prices = {
+        "basic": STRIPE_BASIC_PRICE_ID,
+        "premium": STRIPE_PREMIUM_PRICE_ID
+    }
+
+    price_id = prices.get(plan)
+
+    if not stripe.api_key or not price_id:
+        return jsonify({"error": "Stripeの設定を確認してください。"}), 500
+
+    user_id = session["user_id"]
+    database_url = os.getenv("DATABASE_URL")
+
+    with get_db_connection() as conn:
+        if database_url:
+            user = conn.execute(
+                "SELECT email FROM users WHERE id = %s",
+                (user_id,)
+            ).fetchone()
+        else:
+            user = conn.execute(
+                "SELECT email FROM users WHERE id = ?",
+                (user_id,)
+            ).fetchone()
+
+    if not user:
+        return jsonify({"error": "ユーザーが見つかりません。"}), 404
+
+    checkout_session = stripe.checkout.Session.create(
+        mode="subscription",
+        payment_method_types=["card"],
+        customer_email=user[0],
+        line_items=[{
+            "price": price_id,
+            "quantity": 1
+        }],
+        metadata={
+            "user_id": user_id,
+            "plan": plan
+        },
+        subscription_data={
+            "metadata": {
+                "user_id": user_id,
+                "plan": plan
+            }
+        },
+        success_url=request.host_url + "?checkout=success",
+        cancel_url=request.host_url + "?checkout=cancel"
+    )
+
+    return jsonify({"url": checkout_session.url})
+@app.route("/stripe-webhook", methods=["POST"])
+@csrf.exempt
+def stripe_webhook():
+    payload = request.get_data()
+    signature = request.headers.get("Stripe-Signature")
+
+    try:
+        event = stripe.Webhook.construct_event(
+            payload,
+            signature,
+            STRIPE_WEBHOOK_SECRET
+        )
+    except Exception:
+        return jsonify({"error": "Webhookの署名確認に失敗しました。"}), 400
+
+    if event["type"] == "checkout.session.completed":
+        checkout = event["data"]["object"]
+
+        user_id = checkout.get("metadata", {}).get("user_id")
+        plan = checkout.get("metadata", {}).get("plan")
+
+        if not user_id or plan not in ["basic", "premium"]:
+            return jsonify({"error": "ユーザー情報が確認できません。"}), 400
+
+        customer_id = checkout.get("customer")
+        subscription_id = checkout.get("subscription")
+
+        database_url = os.getenv("DATABASE_URL")
+
+        with get_db_connection() as conn:
+            if database_url:
+                conn.execute(
+                    """
+                    UPDATE users
+                    SET plan = %s,
+                        stripe_customer_id = %s,
+                        stripe_subscription_id = %s
+                    WHERE id = %s
+                    """,
+                    (plan, customer_id, subscription_id, user_id)
+                )
+            else:
+                conn.execute(
+                    """
+                    UPDATE users
+                    SET plan = ?,
+                        stripe_customer_id = ?,
+                        stripe_subscription_id = ?
+                    WHERE id = ?
+                    """,
+                    (plan, customer_id, subscription_id, user_id)
+                )
+
+    return jsonify({"received": True}), 200
 
 @app.route("/logout", methods=["POST"])
 def logout():
     session.clear()
     return jsonify({"message": "ログアウトしました。"})
-
+    
 if __name__ == "__main__":
     app.run(debug=False, port=5000)

@@ -383,7 +383,7 @@ def create_checkout_session():
 
     checkout_session = stripe.checkout.Session.create(
         mode="subscription",
-        payment_method_types=["card"],
+        allowed_payment_method_types=["card"],
         customer_email=user[0],
         line_items=[{
             "price": price_id,

@@ -455,7 +455,38 @@ def stripe_webhook():
                     """,
                     (plan, customer_id, subscription_id, user_id)
                 )
+    elif event["type"] == "customer.subscription.deleted":
+        subscription = event["data"]["object"]
 
+        user_id = subscription.get("metadata", {}).get("user_id")
+        subscription_id = subscription.get("id")
+
+        if user_id and subscription_id:
+            database_url = os.getenv("DATABASE_URL")
+
+            with get_db_connection() as conn:
+                if database_url:
+                    conn.execute(
+                        """
+                        UPDATE users
+                        SET plan = 'free',
+                            stripe_subscription_id = NULL
+                        WHERE id = %s
+                          AND stripe_subscription_id = %s
+                        """,
+                        (user_id, subscription_id)
+                    )
+                else:
+                    conn.execute(
+                        """
+                        UPDATE users
+                        SET plan = 'free',
+                            stripe_subscription_id = NULL
+                        WHERE id = ?
+                          AND stripe_subscription_id = ?
+                        """,
+                        (user_id, subscription_id)
+                    )
     return jsonify({"received": True}), 200
 
 @app.route("/logout", methods=["POST"])

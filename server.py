@@ -419,7 +419,7 @@ def stripe_webhook():
         return jsonify({"error": "Webhookの署名確認に失敗しました。"}), 400
 
     if event["type"] == "checkout.session.completed":
-        checkout = event["data"]["object"]
+        checkout = event["data"]["object"].to_dict()
 
         user_id = checkout.get("metadata", {}).get("user_id")
         plan = checkout.get("metadata", {}).get("plan")

@@ -456,7 +456,7 @@ def stripe_webhook():
                     (plan, customer_id, subscription_id, user_id)
                 )
     elif event["type"] == "customer.subscription.deleted":
-        subscription = event["data"]["object"]
+        subscription = event["data"]["object"].to_dict()
 
         user_id = subscription.get("metadata", {}).get("user_id")
         subscription_id = subscription.get("id")

@@ -334,6 +334,14 @@ await updateUsageStatus();
             </button>
         </div>
     </div>
+
+    <div style="text-align: center; margin: 25px 0;">
+    <button type="button"
+        onclick="openBillingPortal()"
+        style="padding: 12px 24px; border: 1px solid #555; border-radius: 8px; background: white; color: #333; font-weight: bold; cursor: pointer;">
+        契約・解約の管理
+    </button>
+    </div>
 </section>
 <script>
 async function updateUsageStatus() {
@@ -438,6 +446,25 @@ async function startCheckout(plan) {
 
         if (!response.ok) {
             alert(data.error || "決済画面を開けませんでした。");
+            return;
+        }
+
+        window.location.href = data.url;
+
+    } catch (error) {
+        alert("通信エラーが発生しました。");
+    }
+}
+async function openBillingPortal() {
+    try {
+        const response = await fetch("/create-portal-session", {
+            method: "POST"
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            alert(data.error || "契約管理画面を開けませんでした。");
             return;
         }
 

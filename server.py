@@ -341,6 +341,36 @@ def login():
     except Exception as e:
         print("ログインエラー:", str(e))
         return jsonify({"message": "ログインに失敗しました。"}), 500
+    @app.route("/create-portal-session", methods=["POST"])
+    @csrf.exempt
+    def create_portal_session():
+        if "user_id" not in session:
+            return jsonify({"error": "ログインしてください。"}), 401
+
+    user_id = session["user_id"]
+    database_url = os.getenv("DATABASE_URL")
+
+    with get_db_connection() as conn:
+        if database_url:
+            user = conn.execute(
+                "SELECT stripe_customer_id FROM users WHERE id = %s",
+                (user_id,)
+            ).fetchone()
+        else:
+            user = conn.execute(
+                "SELECT stripe_customer_id FROM users WHERE id = ?",
+                (user_id,)
+            ).fetchone()
+
+    if not user or not user[0]:
+        return jsonify({"error": "有料プランの契約情報が見つかりません。"}), 400
+
+    portal_session = stripe.billing_portal.Session.create(
+        customer=user[0],
+        return_url=request.host_url
+    )
+
+    return jsonify({"url": portal_session.url})
 @app.route("/create-checkout-session", methods=["POST"])
 def create_checkout_session():
     if "user_id" not in session:

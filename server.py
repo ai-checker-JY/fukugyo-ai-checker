@@ -341,11 +341,11 @@ def login():
     except Exception as e:
         print("ログインエラー:", str(e))
         return jsonify({"message": "ログインに失敗しました。"}), 500
-    @app.route("/create-portal-session", methods=["POST"])
-    @csrf.exempt
-    def create_portal_session():
-        if "user_id" not in session:
-            return jsonify({"error": "ログインしてください。"}), 401
+@app.route("/create-portal-session", methods=["POST"])
+@csrf.exempt
+def create_portal_session():
+    if "user_id" not in session:
+        return jsonify({"error": "ログインしてください。"}), 401
 
     user_id = session["user_id"]
     database_url = os.getenv("DATABASE_URL")

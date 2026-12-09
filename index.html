@@ -232,12 +232,12 @@ if (!response.ok) {
     result.style.backgroundColor = "#fff3cd";
     result.style.borderLeft = "6px solid #d69e00";
     return;
-}    
+}
 
 
    const warningText = data.warnings.join("\n");
 const needsConfirmation =
-/仕事内容[\s\S]*(契約後|登録後)[\s\S]*説明/.test(job + "\n" + warningText);  
+/仕事内容[\s\S]*(契約後|登録後)[\s\S]*説明/.test(job + "\n" + warningText);
 if (/危険度\s*[：:]\s*高/.test(warningText)) {
 
     result.textContent =
@@ -245,7 +245,7 @@ if (/危険度\s*[：:]\s*高/.test(warningText)) {
      data.warnings
     .filter(item => !/危険度\s*[：:]\s*高/.test(item))
     .map((item, index) => (index + 1) + ". " + item)
-    .join("\n\n");  
+    .join("\n\n");
 
     result.style.backgroundColor = "#fee2e2";
     result.style.borderLeft = "6px solid #dc2626";
@@ -273,7 +273,7 @@ if (/危険度\s*[：:]\s*高/.test(warningText)) {
      "🟢 危険度：低\n\n" +
 "大きな危険サインは見つかりませんでした。\n\n" +
 "仕事内容・報酬・契約条件を確認したうえで進めましょう。\n\n" +
-"※安全性を保証するものではありません。";   
+"※安全性を保証するものではありません。";
 
     result.style.backgroundColor = "#dcfce7";
     result.style.borderLeft = "6px solid #16a34a";
@@ -282,8 +282,8 @@ if (/危険度\s*[：:]\s*高/.test(warningText)) {
 result.style.padding = "20px";
 result.style.borderRadius = "12px";
 result.style.lineHeight = "1.9";
-result.style.whiteSpace = "pre-wrap";    
- 
+result.style.whiteSpace = "pre-wrap";
+
 await updateUsageStatus();
 
     } catch (error) {
@@ -298,19 +298,18 @@ await updateUsageStatus();
 
     <div style="display: flex; gap: 15px; flex-wrap: wrap; justify-content: center;">
 
-        <div style="flex: 1; min-width: 220px; padding: 20px; border: 1px solid #ddd; border-radius: 12px;">
-            <h3>無料プラン</h3>
+       <div class="plan-card" data-plan="free" style="flex: 1; min-width: 220px; padding: 20px; border: 1px solid #ddd; border-radius: 12px;">
             <h2>¥0</h2>
             <p>・月3回までAIチェック</p>
             <p>・基本的な危険度判定</p>
-            <p style="color: green;">現在のプラン</p>
+
 
             <div id="usageStatus" style="margin-top: 15px; padding: 12px; background: #f3f4f6; border-radius: 8px; font-size: 14px; white-space: pre-line;">
                 今月の利用状況を確認中...
             </div>
         </div>
 
-        <div style="flex: 1; min-width: 220px; padding: 20px; border: 2px solid #d69e00; border-radius: 12px;">
+       <div class="plan-card" data-plan="basic" style="flex: 1; min-width: 220px; padding: 20px; border: 2px solid #d69e00; border-radius: 12px;">
             <h3>ベーシックプラン</h3>
             <h2>¥480<span style="font-size: 14px;"> / 月</span></h2>
             <p>・月30回までAIチェック</p>
@@ -322,7 +321,7 @@ await updateUsageStatus();
             </button>
         </div>
 
-        <div style="flex: 1; min-width: 220px; padding: 20px; border: 2px solid #555; border-radius: 12px;">
+        <div class="plan-card" data-plan="premium" style="flex: 1; min-width: 220px; padding: 20px; border: 2px solid #555; border-radius: 12px;">
             <h3>プレミアムプラン</h3>
             <h2>¥980<span style="font-size: 14px;"> / 月</span></h2>
             <p>・月100回までAIチェック</p>
@@ -361,9 +360,28 @@ async function updateUsageStatus() {
             "今月の利用：" + data.count + "回 / " + data.limit + "回\n" +
             "残り：" + data.remaining + "回";
 
-    } catch (error) {
-        status.textContent = "利用回数を取得できませんでした";
+document.querySelectorAll(".current-plan-label").forEach(el => el.remove());
+
+const planNames = {
+    free: "無料プラン",
+    basic: "ベーシックプラン",
+    premium: "プレミアムプラン"
+};
+
+const planCards = document.querySelectorAll(".plan-card");
+
+planCards.forEach(card => {
+    if (card.dataset.plan === data.plan) {
+        const label = document.createElement("p");
+        label.className = "current-plan-label";
+        label.style.color = "green";
+        label.textContent = "現在のプラン";
+        card.appendChild(label);
     }
+});
+} catch (error) {
+    status.textContent = "利用回数を取得できませんでした";
+}
 }
 
 async function accountRequest(endpoint) {
@@ -430,7 +448,7 @@ async function startCheckout(plan) {
         const tokenResponse = await fetch("/csrf-token");
         alert("CSRF取得後まで進みました");
         const tokenData = await tokenResponse.json();
-        
+
                const response = await fetch("/create-checkout-session", {
             method: "POST",
             headers: {
@@ -441,7 +459,7 @@ async function startCheckout(plan) {
         });
 
         alert("決済リクエストの応答：" + response.status);
-        
+
         const data = await response.json();
 
         if (!response.ok) {

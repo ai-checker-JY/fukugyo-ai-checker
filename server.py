@@ -137,6 +137,12 @@ def home():
     response.headers["Cache-Control"] = "no-store"
     return response
 
+@app.route("/privacy")
+def privacy():
+    response = send_from_directory(".", "privacy.html")
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
 @app.route("/csrf-token")
 def csrf_token():
     return jsonify({"csrf_token": generate_csrf()})

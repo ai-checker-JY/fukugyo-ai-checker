@@ -204,9 +204,6 @@ button:hover {
 
         try {
         const tokenResponse = await fetch("/csrf-token");
-        alert("CSRF取得後まで進みました");
-        alert("通信状態：" + tokenResponse.status);
-        alert("CSRFトークン取得成功！");
         const tokenData = await tokenResponse.json();
 
         if (!tokenResponse.ok || !tokenData.csrf_token) {
@@ -443,12 +440,30 @@ async function logoutUser() {
     }
 }
 async function startCheckout(plan) {
-  alert("決済ボタンが反応しました！");
+  const planInfo = {
+    basic: "ベーシックプラン：月額480円・月30回",
+    premium: "プレミアムプラン：月額980円・月100回"
+};
+
+if (!confirm(
+    (planInfo[plan] || "選択したプラン") +
+    "\n\n毎月自動更新されます。" +
+    "\n解約はいつでも可能です。" +
+    "\nお客様都合による日割り返金はありません。" +
+    "\n\nこの内容で購入手続きに進みますか？"
+)) {
+    return;
+}
     try {
         const tokenResponse = await fetch("/csrf-token");
-        alert("CSRF取得後まで進みました");
+
         const tokenData = await tokenResponse.json();
 
+        if (!tokenResponse.ok || !tokenData.csrf_token) {
+
+        throw new Error("セキュリティトークンを取得できませんでした");
+
+    }
                const response = await fetch("/create-checkout-session", {
             method: "POST",
             headers: {
@@ -457,8 +472,6 @@ async function startCheckout(plan) {
             },
             body: JSON.stringify({ plan: plan })
         });
-
-        alert("決済リクエストの応答：" + response.status);
 
         const data = await response.json();
 
